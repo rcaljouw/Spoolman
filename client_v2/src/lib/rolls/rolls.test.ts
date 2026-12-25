@@ -4,7 +4,7 @@ import type { Filament } from '$lib/types';
 import { buildLines, specsFor, splitLine } from './catalog';
 import { isOtherSize, rollBody, spoolKind } from './rolls';
 import { codeFor, findCode, isCompleteCode } from './codes';
-import { buildOverview } from './overview';
+import { buildOverview, placesOf } from './overview';
 import type { Spool, Vendor } from '$lib/types';
 
 const ext = (name: string, over: Partial<ExternalFilament> = {}): ExternalFilament => ({
@@ -155,5 +155,29 @@ describe('roll sizes', () => {
 	it('keeps mini spools apart from the usual ones', () => {
 		expect(spoolKind('Sunlu', 250)).toBe('Sunlu 250 g');
 		expect(spoolKind('Sunlu', 1000)).toBe('Sunlu');
+	});
+});
+
+describe('locations', () => {
+	const f = own({ vendorId: '9' });
+	const roll = (id: number, location: string) =>
+		({ id, filamentId: '1', remaining: 1, archived: false, extra: {}, location }) as unknown as Spool;
+	const rolls = [roll(1, 'Rek A10'), roll(2, 'Rek A2'), roll(3, '')];
+	const count = (place: string | null) =>
+		buildOverview(
+			rolls,
+			() => f,
+			() => undefined,
+			'all',
+			place
+		)[0].rolls;
+	it('lists places in shelf order', () => expect(placesOf(rolls)).toEqual(['', 'Rek A2', 'Rek A10']));
+	it('filters on a place, on no place, or not at all', () => {
+		expect([count('Rek A2'), count(''), count(null)]).toEqual([1, 1, 3]);
+	});
+	it('sends a place only when there is one', () => {
+		const r = { brand: 'Sunlu', form: 'spool', specs: {} } as const;
+		expect(rollBody(1, { ...r, location: 'Rek A1' }).location).toBe('Rek A1');
+		expect(rollBody(1, { ...r, location: '' }).location).toBeUndefined();
 	});
 });

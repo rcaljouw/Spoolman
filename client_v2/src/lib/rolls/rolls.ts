@@ -112,6 +112,7 @@ export interface NewRolls {
 	form: RollForm;
 	count: number;
 	specs: RollSpecs;
+	location?: string;
 }
 
 /**
@@ -176,13 +177,14 @@ async function resolveFilament(r: NewRolls): Promise<Filament> {
 }
 
 /** The spool request for one roll. A refill has no spool, so its tare is an explicit 0. */
-export function rollBody(filamentId: number, r: Pick<NewRolls, 'brand' | 'form' | 'specs'>) {
+export function rollBody(filamentId: number, r: Pick<NewRolls, 'brand' | 'form' | 'specs' | 'location'>) {
 	const refill = r.form === 'refill';
 	return {
 		filament_id: filamentId,
 		initial_weight: r.specs.weight,
 		spool_weight: refill ? 0 : r.specs.spoolWeight,
 		price: r.specs.price,
+		location: r.location || undefined,
 		extra: {
 			[FORM_KEY]: JSON.stringify(FORM[r.form]),
 			[STATUS_KEY]: JSON.stringify(refill ? STATUS.stock : STATUS.mounted),
@@ -247,10 +249,17 @@ export async function updateEmptySpools(
 // --- life of a roll ---------------------------------------------------------
 
 /** Put a refill on a spool: from now on weighing subtracts that spool. */
-export async function mountRoll(spool: Spool, brand: string, tare: number, takeFromStock: boolean) {
+export async function mountRoll(
+	spool: Spool,
+	brand: string,
+	tare: number,
+	takeFromStock: boolean,
+	location: string
+) {
 	await ensureRollFields();
 	await spoolSource.saveSpool(spool.id, {
 		spoolWeight: tare,
+		...(location !== (spool.location ?? '') ? { location } : {}),
 		extra: { [STATUS_KEY]: JSON.stringify(STATUS.mounted), [SPOOL_BRAND_KEY]: JSON.stringify(brand) }
 	});
 	if (takeFromStock) await updateEmptySpools(brand, { delta: -1, weight: tare });

@@ -135,7 +135,8 @@
 		flex: 0 1 auto;
 		min-width: 0;
 	}
-	.search-desktop :global(.search-box) {
+	/* The field inside has a fixed 280px width of its own. */
+	.search-desktop :global(.search) {
 		width: 100%;
 		max-width: 280px;
 	}

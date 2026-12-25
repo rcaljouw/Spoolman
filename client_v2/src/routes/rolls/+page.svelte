@@ -2,6 +2,7 @@
 	import Swatch from '$components/Swatch.svelte';
 	import Button from '$components/Button.svelte';
 	import NumberInput from '$components/NumberInput.svelte';
+	import LocationPicker from '$components/rolls/LocationPicker.svelte';
 	import EmptySpoolsCard from '$components/rolls/EmptySpoolsCard.svelte';
 	import { getExternalMaterials, type ExternalMaterial } from '$lib/api/external';
 	import { isAbortError } from '$lib/api/http';
@@ -50,6 +51,16 @@
 	let count = $state('1');
 	let details = $state(false);
 	let submitting = $state(false);
+	// Kept after adding, and for the next visit: a rack is filled in shelf by shelf.
+	const LOCATION_KEY = 'spoolman-rolls-location';
+	let location = $state(loadLocation());
+	function loadLocation(): string {
+		try {
+			return localStorage.getItem(LOCATION_KEY) ?? '';
+		} catch {
+			return '';
+		}
+	}
 	let attempted = $state(false);
 
 	let weight = $state('');
@@ -303,6 +314,7 @@
 						code: cCode
 					}
 				};
+		const place = location.trim();
 		const label = `${brand} ${lineName} ${picked?.name ?? cName.trim()}`;
 		let added = 0;
 		try {
@@ -313,6 +325,7 @@
 					pick,
 					form,
 					count: countN,
+					location: place,
 					specs: {
 						weight: num(weight),
 						spoolWeight: num(tare),
@@ -323,7 +336,12 @@
 				},
 				() => added++
 			);
-			toasts.success(m['rolls.added']({ count: added, name: label }));
+			toasts.success(m['rolls.added']({ count: added, name: place ? `${label} (${place})` : label }));
+			try {
+				localStorage.setItem(LOCATION_KEY, place);
+			} catch {
+				/* only a convenience */
+			}
 			if (learning && codeText.trim()) {
 				const code = codeText.trim();
 				// The rolls are in; a link that fails to save must not look like they aren't.
@@ -458,7 +476,7 @@
 						>
 							<Swatch colors={c.colors} direction={c.direction} size={22} radius={11} />
 							<span
-								>{colorLabel(line, c)}{#if c.code}&#32;<small class="mono">{c.code}</small>{/if}</span
+								>{colorLabel(line, c) + ' '}{#if c.code}<small class="mono">{c.code}</small>{/if}</span
 							>
 						</button>
 					{/each}
@@ -519,6 +537,9 @@
 
 				<h2>{m['rolls.count']()}</h2>
 				<NumberInput bind:value={count} min={1} max={50} width="110px" ariaLabel={m['rolls.count']()} />
+
+				<h2>{m['spool.fields.location']()}</h2>
+				<LocationPicker bind:value={location} disabled={submitting} />
 
 				<button type="button" class="details" aria-expanded={details} onclick={() => (details = !details)}>
 					{weight

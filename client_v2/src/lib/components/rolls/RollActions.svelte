@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '../Button.svelte';
 	import NumberInput from '../NumberInput.svelte';
+	import LocationPicker from './LocationPicker.svelte';
 	import type { Filament, Spool, Vendor } from '$lib/types';
 	import { ROLL_BRANDS } from '$lib/rolls/catalog';
 	import {
@@ -24,6 +25,7 @@
 	let empties = $state<EmptySpools>({});
 	let brand = $state('');
 	let tare = $state('');
+	let location = $state('');
 	let attempted = $state(false);
 	let tareN = $derived(parseDecimal(tare));
 	let brands = $derived([...new Set([...ROLL_BRANDS, ...Object.keys(empties)])]);
@@ -47,6 +49,7 @@
 
 	async function start() {
 		open = true;
+		location = spool.location ?? '';
 		if (status !== 'stock') return;
 		try {
 			empties = await loadEmptySpools();
@@ -76,7 +79,7 @@
 		attempted = true;
 		if (!tareN || tareN <= 0) return;
 		const weight = tareN;
-		void run(() => mountRoll(spool, brand, weight, available > 0), m['rolls.mounted']());
+		void run(() => mountRoll(spool, brand, weight, available > 0, location.trim()), m['rolls.mounted']());
 	}
 	function finish(keep: boolean) {
 		const b = spoolBrandOf(spool) || vendor?.name || ROLL_BRANDS[0];
@@ -120,6 +123,10 @@
 						disabled={busy}
 					/></label
 				>
+				<div class="location">
+					<span>{m['spool.fields.location']()}</span>
+					<LocationPicker bind:value={location} disabled={busy} />
+				</div>
 				<Button onclick={mount} disabled={busy}>{m['rolls.mount']()}</Button>
 				<Button variant="ghost" onclick={() => (open = false)} disabled={busy}>{m['buttons.cancel']()}</Button
 				>
@@ -171,6 +178,15 @@
 	}
 	.badge.stock {
 		color: var(--unused-text);
+	}
+	.location {
+		flex-basis: 100%;
+	}
+	.location span {
+		display: block;
+		margin-bottom: 5px;
+		font-size: 12.5px;
+		color: var(--text-muted);
 	}
 	label {
 		display: flex;

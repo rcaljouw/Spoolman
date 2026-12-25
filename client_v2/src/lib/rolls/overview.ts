@@ -26,13 +26,16 @@ export function buildOverview(
 	spools: Spool[],
 	filamentById: (id: string) => Filament | undefined,
 	vendorById: (id: string) => Vendor | undefined,
-	filter: StockFilter = 'all'
+	filter: StockFilter = 'all',
+	/** Only rolls in this place; '' means those without one, null means anywhere. */
+	location: string | null = null
 ): LineStock[] {
 	const lines = new Map<string, LineStock>();
 	for (const s of spools) {
 		const status = statusOf(s);
 		if (s.archived || status === 'empty') continue;
 		if (filter !== 'all' && status !== filter) continue;
+		if (location !== null && (s.location ?? '') !== location) continue;
 		const f = filamentById(s.filamentId);
 		if (!f) continue;
 		const brand = vendorById(f.vendorId)?.name ?? '';
@@ -57,4 +60,11 @@ export function buildOverview(
 		for (const c of l.colors) c.rolls.sort((a, b) => a.id - b.id);
 	}
 	return out;
+}
+
+/** The places in use, in shelf order ("Rek A2" before "Rek A10"). */
+export function placesOf(rolls: Spool[]): string[] {
+	return [...new Set(rolls.map((r) => r.location ?? ''))].sort((a, b) =>
+		a.localeCompare(b, undefined, { numeric: true })
+	);
 }

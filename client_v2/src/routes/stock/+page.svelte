@@ -8,7 +8,7 @@
 	import { isAbortError } from '$lib/api/http';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { libraryHref } from '$lib/library/params';
-	import { buildOverview, type StockFilter } from '$lib/rolls/overview';
+	import { buildOverview, placesOf, type StockFilter } from '$lib/rolls/overview';
 	import { spoolBrandOf, statusOf } from '$lib/rolls/rolls';
 	import { weightAuto } from '$lib/utils/format';
 	import type { Spool } from '$lib/types';
@@ -24,6 +24,9 @@
 	let failed = $state(false);
 	let filter = $state<StockFilter>('all');
 	let brand = $state<string | null>(null);
+	/** 'any', or 'in:' plus a place; an empty place means rolls without one. */
+	let where = $state('any');
+	let location = $derived(where === 'any' ? null : where.slice(3));
 	let open = $state<Record<string, boolean>>({});
 
 	// Fills the shared cache; live updates keep that current, so nothing is refetched after.
@@ -53,15 +56,18 @@
 		return () => ac.abort();
 	});
 
-	const overview = (f: StockFilter) =>
+	const overview = (f: StockFilter, place: string | null = null) =>
 		buildOverview(
 			inventory.spools,
 			(id) => inventory.filamentById(id),
 			(id) => inventory.vendorById(id),
-			f
+			f,
+			place
 		);
-	let brands = $derived([...new Set(overview('all').map((l) => l.brand))]);
-	let lines = $derived(overview(filter).filter((l) => brand === null || l.brand === brand));
+	let everything = $derived(overview('all'));
+	let brands = $derived([...new Set(everything.map((l) => l.brand))]);
+	let places = $derived(placesOf(everything.flatMap((l) => l.colors.flatMap((c) => c.rolls))));
+	let lines = $derived(overview(filter, location).filter((l) => brand === null || l.brand === brand));
 	let allOpen = $derived(lines.length > 0 && lines.every((l) => open[l.key]));
 
 	function toggleAll() {
@@ -104,6 +110,17 @@
 					>
 				{/each}
 			</div>
+			{#if places.some((x) => x !== '')}
+				<label class="where"
+					>{m['spool.fields.location']()}
+					<select bind:value={where}>
+						<option value="any">{m['stock.anywhere']()}</option>
+						{#each places as x (x)}<option value={'in:' + x}>{x || m['rolls.location.none']()}</option>{/each}
+						{#if location !== null && !places.includes(location)}<option value={where}>{location}</option
+							>{/if}
+					</select></label
+				>
+			{/if}
 		</div>
 
 		{#if failed}<p class="note" role="alert">{m['stock.failed']()}</p>
@@ -148,6 +165,7 @@
 										>{c.filament.articleNumber}</small
 									>{/if}</span
 							>
+							<span class="places">{placesOf(c.rolls).filter(Boolean).join(', ')}</span>
 							<span class="badges">
 								{#if c.stock}<span class="badge stock">{m['stock.nRefill']({ count: c.stock })}</span>{/if}
 								{#if c.mounted}<span class="badge">{m['stock.nMounted']({ count: c.mounted })}</span>{/if}
@@ -160,8 +178,8 @@
 								<li>
 									<a href={libraryHref('spool', String(s.id))}
 										><span class="mono">#{s.id}</span><span class="grow">{rollLabel(s)}</span><span
-											class="mono">{weightAuto(s.remaining)}</span
-										></a
+											>{s.location}</span
+										><span class="mono">{weightAuto(s.remaining)}</span></a
 									>
 								</li>
 							{/each}
@@ -291,6 +309,28 @@
 		font-weight: 400;
 		color: var(--text-dim);
 	}
+	.where {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 13px;
+		color: var(--text-muted);
+	}
+	select {
+		height: 36px;
+		padding: 0 10px;
+		border: 1px solid var(--border-strong);
+		border-radius: 7px;
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-size: 13px;
+	}
+	.places {
+		font-size: 12.5px;
+		color: var(--text-dim);
+		text-align: right;
+	}
 	.badges {
 		display: flex;
 		flex-wrap: wrap;
@@ -347,6 +387,24 @@
 			min-height: 44px;
 		}
 		.strip {
+			display: none;
+		}
+		select {
+			min-height: 44px;
+		}
+		.color > summary {
+			flex-wrap: wrap;
+		}
+		.color .name {
+			flex: 1 1 0;
+		}
+		.places {
+			order: 1;
+			flex-basis: 100%;
+			padding-left: 58px;
+			text-align: left;
+		}
+		.places:empty {
 			display: none;
 		}
 		.line > summary {
