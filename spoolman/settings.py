@@ -83,3 +83,6 @@ register_setting("dashboard_spoolorders", SettingType.OBJECT, json.dumps({}))
 
 # Empty reusable spools waiting for a refill, per brand: {"<brand>": {"count": 2, "weight": 250}}.
 register_setting("empty_spools", SettingType.OBJECT, json.dumps({}))
+
+# Product codes the user linked to a roll: {"<code>": {"brand", "line", "color", "weight", "form"}}.
+register_setting("roll_codes", SettingType.OBJECT, json.dumps({}))

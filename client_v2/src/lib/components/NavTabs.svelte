@@ -13,6 +13,7 @@
 	const tabs = [
 		{ href: '/', label: m['nav.library'] },
 		{ href: '/rolls', label: m['rolls.title'] },
+		{ href: '/stock', label: m['stock.title'] },
 		{ href: '/dashboard', label: m['dashboard.dashboard'] },
 		{ href: '/labels', label: m['nav.labels'] },
 		{ href: '/settings', label: m['settings.header'] }

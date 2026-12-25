@@ -101,6 +101,7 @@ export interface CustomFilament {
 	material: string;
 	density: number;
 	color: string;
+	code?: string;
 }
 
 export interface NewRolls {
@@ -111,6 +112,35 @@ export interface NewRolls {
 	form: RollForm;
 	count: number;
 	specs: RollSpecs;
+}
+
+/**
+ * Whether a weight means a different roll size (250 g of a filament usually sold per kg),
+ * rather than a corrected figure for the same one (1000 g where the catalog says 1100 g).
+ */
+export function isOtherSize(weight?: number, usual?: number): boolean {
+	return !!weight && !!usual && Math.abs(weight - usual) / usual > 0.2;
+}
+
+/** Mini rolls come on a spool of their own, which is counted and weighed separately. */
+export function spoolKind(brand: string, weight?: number): string {
+	return weight && weight <= 250 ? `${brand} ${weight} g` : brand;
+}
+
+/** Empty-spool weights entered before on rolls of this brand, by roll size. */
+export async function loadTares(brand: string): Promise<Record<number, number>> {
+	const { items } = await spoolSource.listSpools({
+		filters: { vendor: [brand] },
+		sort: [{ field: 'id', dir: 'desc' }],
+		allowArchived: true,
+		limit: 200,
+		offset: 0,
+		lowThreshold: 0
+	});
+	const out: Record<number, number> = {};
+	for (const s of items)
+		if (s.spoolWeight && spoolBrandOf(s) === spoolKind(brand, s.initial)) out[s.initial] ??= s.spoolWeight;
+	return out;
 }
 
 /** Find or create the filament, and store corrected figures on it for next time. */
@@ -126,6 +156,7 @@ async function resolveFilament(r: NewRolls): Promise<Filament> {
 			density: c.density,
 			diameter: 1.75,
 			colors: [c.color],
+			articleNumber: c.code,
 			...specs,
 			extra: { [PRODUCT_LINE_KEY]: line }
 		});
@@ -133,8 +164,12 @@ async function resolveFilament(r: NewRolls): Promise<Filament> {
 	const { color } = r.pick;
 	const filament = color.filament ?? (await spoolSource.importExternalFilament(color.ext!));
 	const patch: Parameters<typeof spoolSource.saveFilament>[1] = {};
-	for (const k of ['weight', 'spoolWeight', 'nozzleTemp', 'bedTemp', 'price'] as const)
-		if (specs[k] !== undefined && specs[k] !== filament[k]) patch[k] = specs[k];
+	// Another roll size is a property of that roll; the filament keeps its usual figures.
+	const keys = isOtherSize(specs.weight, filament.weight)
+		? (['nozzleTemp', 'bedTemp'] as const)
+		: (['weight', 'spoolWeight', 'nozzleTemp', 'bedTemp', 'price'] as const);
+	for (const k of keys) if (specs[k] !== undefined && specs[k] !== filament[k]) patch[k] = specs[k];
+	if (!filament.articleNumber && color.code) patch.articleNumber = color.code;
 	if (productLineOf(filament) !== r.line) patch.extra = { [PRODUCT_LINE_KEY]: line };
 	if (Object.keys(patch).length) await spoolSource.saveFilament(filament.id, patch);
 	return filament;
@@ -151,7 +186,7 @@ export function rollBody(filamentId: number, r: Pick<NewRolls, 'brand' | 'form' 
 		extra: {
 			[FORM_KEY]: JSON.stringify(FORM[r.form]),
 			[STATUS_KEY]: JSON.stringify(refill ? STATUS.stock : STATUS.mounted),
-			...(refill ? {} : { [SPOOL_BRAND_KEY]: JSON.stringify(r.brand) })
+			...(refill ? {} : { [SPOOL_BRAND_KEY]: JSON.stringify(spoolKind(r.brand, r.specs.weight)) })
 		}
 	};
 }
@@ -164,6 +199,26 @@ export async function addRolls(r: NewRolls, onadded: () => void): Promise<void> 
 		await spoolSource.createSpool(rollBody(Number(filament.id), r));
 		onadded();
 	}
+}
+
+// --- linked codes -----------------------------------------------------------
+
+export interface LinkedCode {
+	brand: string;
+	line: string;
+	color: string;
+	weight?: number;
+	form: RollForm;
+}
+export const codeKey = (code: string) => code.trim().toUpperCase();
+
+export async function findLinkedCode(code: string): Promise<LinkedCode | undefined> {
+	const all = parseSetting<Record<string, LinkedCode>>((await getSettings()).roll_codes, {});
+	return Object.hasOwn(all, codeKey(code)) ? all[codeKey(code)] : undefined;
+}
+export async function linkCode(code: string, to: LinkedCode): Promise<void> {
+	const all = parseSetting<Record<string, LinkedCode>>((await getSettings()).roll_codes, {});
+	await setSetting('roll_codes', { ...all, [codeKey(code)]: to });
 }
 
 // --- empty spools -----------------------------------------------------------

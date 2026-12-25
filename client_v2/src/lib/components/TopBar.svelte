@@ -129,7 +129,18 @@
 		display: none;
 	}
 
-	@media (max-width: 860px) {
+	/* Two more tabs than upstream: let the search field give way before anything spills over,
+	   and switch to the two-row layout sooner. */
+	.search-desktop {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+	.search-desktop :global(.search-box) {
+		width: 100%;
+		max-width: 280px;
+	}
+
+	@media (max-width: 1100px) {
 		.nav-desktop,
 		.search-desktop,
 		.add-desktop {

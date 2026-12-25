@@ -16,15 +16,23 @@
 		specsFor,
 		type RollBrand,
 		type RollColor,
-		type RollLine
+		type RollLine,
+		type RollSpecs
 	} from '$lib/rolls/catalog';
 	import {
 		addRolls,
+		findLinkedCode,
+		isOtherSize,
+		linkCode,
 		loadBrandCatalog,
 		loadOwnFilaments,
+		loadTares,
+		type LinkedCode,
 		type NewRolls,
 		type RollForm
 	} from '$lib/rolls/rolls';
+	import { findCode, isCompleteCode, type CodeMatch } from '$lib/rolls/codes';
+	import { tick } from 'svelte';
 	import * as m from '$lib/paraglide/messages';
 
 	/** How many product lines to show before "all types". */
@@ -57,14 +65,31 @@
 	let cMaterial = $state('');
 	let cName = $state('');
 	let cHex = $state('#808080');
+	let cCode = $state<string | undefined>();
+
+	// Straight to a Bambu Lab colour by the code or SKU on the box.
+	let codeText = $state('');
+	let codeNote = $state('');
+	let loadDone: Promise<void> = Promise.resolve();
+	let codeRun = 0;
+	/** The code in the box is new: adding the roll links it to what was chosen. */
+	let learning = $state(false);
+
+	const SIZES = [250, 500, 1000];
+	let usual = $state<RollSpecs>({});
+	let tares = $state<Record<number, number>>({});
 
 	async function load(b: RollBrand, signal?: AbortSignal) {
 		loading = true;
 		loadFailed = false;
 		// Either half is useful without the other: SpoolmanDB may be switched off or unreachable.
-		const [ext, own] = await Promise.allSettled([loadBrandCatalog(b, signal), loadOwnFilaments(b)]);
+		const [ext, own, known] = await Promise.allSettled([
+			loadBrandCatalog(b, signal),
+			loadOwnFilaments(b),
+			loadTares(b)
+		]);
 		if (signal?.aborted || b !== brand) return;
-		for (const r of [ext, own])
+		for (const r of [ext, own, known])
 			if (r.status === 'rejected' && !isAbortError(r.reason, signal)) {
 				console.error('Failed to load filaments', r.reason);
 				loadFailed = true;
@@ -73,12 +98,13 @@
 			ext.status === 'fulfilled' ? ext.value : [],
 			own.status === 'fulfilled' ? own.value : []
 		);
+		tares = known.status === 'fulfilled' ? known.value : {};
 		loading = false;
 	}
 
 	$effect(() => {
 		const ac = new AbortController();
-		void load(brand, ac.signal);
+		loadDone = load(brand, ac.signal);
 		return () => ac.abort();
 	});
 	$effect(() => {
@@ -89,6 +115,7 @@
 
 	function resetSpecs() {
 		weight = tare = nozzle = bed = price = '';
+		usual = {};
 		attempted = false;
 	}
 	function pickBrand(b: RollBrand) {
@@ -110,6 +137,7 @@
 	function pickColor(c: RollColor) {
 		color = c;
 		const s = specsFor(line!, c);
+		usual = s;
 		const str = (n?: number) => (n === undefined ? '' : String(n));
 		weight = str(s.weight);
 		tare = str(s.spoolWeight);
@@ -118,9 +146,22 @@
 		price = str(s.price);
 		attempted = false;
 	}
+	/** Another size sits on another spool, so its empty weight is what was entered for that size. */
+	function pickSize(w: number) {
+		weight = String(w);
+		const other = isOtherSize(w, usual.weight);
+		const t = other || !usual.weight ? tares[w] : usual.spoolWeight;
+		tare = t ? String(t) : '';
+		if (other) {
+			price = '';
+			// Left empty, the server would copy the usual spool's weight and skew every weighing.
+			if (!t && form !== 'refill') details = true;
+		}
+	}
 	function startCustom() {
 		custom = true;
 		color = null;
+		cCode = undefined;
 		cLine = line?.name ?? '';
 		cMaterial = line?.material ?? '';
 		cName = '';
@@ -129,9 +170,92 @@
 		resetSpecs();
 	}
 
-	let visibleLines = $derived(showAll ? lines : lines.slice(0, TOP_LINES));
+	function onCode(v: string) {
+		codeText = v;
+		codeNote = '';
+		learning = false;
+		// Finished Bambu Lab codes apply at once; others wait for Enter (barcode scanners send it).
+		if (isCompleteCode(v) && findCode(v)) void applyCode();
+	}
+	async function applyCode() {
+		const run = ++codeRun;
+		const text = codeText.trim();
+		codeNote = '';
+		learning = false;
+		if (!text) return;
+		// A link the user made wins over the built-in list, so it can also correct that.
+		let linked: LinkedCode | undefined;
+		try {
+			linked = await findLinkedCode(text);
+		} catch (e) {
+			console.error('Failed to look up code', e);
+		}
+		if (run !== codeRun) return;
+		const match = linked ? undefined : findCode(text);
+		if (!linked && !match) {
+			learning = true;
+			codeNote = m['rolls.code.unknown']();
+			return;
+		}
+		pickBrand(ROLL_BRANDS.find((b) => b === linked?.brand) ?? 'Bambu Lab');
+		await tick();
+		await loadDone;
+		if (run !== codeRun) return;
+		if (linked) {
+			const l = lines.find((x) => same(x.name, linked.line));
+			const c = l?.colors.find((x) => same(x.name, linked.color));
+			if (!l || !c) {
+				learning = true;
+				codeNote = m['rolls.code.unknown']();
+				return;
+			}
+			pickLine(l);
+			pickColor(c);
+			if (linked.weight && linked.weight !== parseDecimal(weight)) pickSize(linked.weight);
+			form = linked.form;
+			codeNote = m['rolls.code.found']({ code: text, name: `${linked.brand} ${l.name} ${c.name}` });
+		} else if (match) {
+			selectMatch(match);
+			if (match.form) form = match.form;
+			codeNote = m['rolls.code.found']({ code: match.code, name: `${match.type} ${match.name}` });
+		}
+	}
+	function selectMatch(match: CodeMatch) {
+		const hits = lines.flatMap((l) => l.colors.filter((c) => c.code === match.code).map((c) => ({ l, c })));
+		// SpoolmanDB lists some colours twice, under an older and the official name.
+		const hit =
+			hits.find((h) => same(h.c.name, match.name) && (!match.weight || h.c.weight === match.weight)) ??
+			hits.find((h) => h.c.weight === match.weight) ??
+			hits[0];
+		if (hit) {
+			pickLine(hit.l);
+			pickColor(hit.c);
+			if (match.weight && match.weight !== parseDecimal(weight)) pickSize(match.weight);
+			return;
+		}
+		// Bambu Lab lists it but SpoolmanDB doesn't: fill in the form with what the code tells.
+		line = null;
+		startCustom();
+		cCode = match.code;
+		cLine = match.type;
+		cName = match.name;
+		cHex = match.colors[0].toLowerCase();
+		cMaterial =
+			materials
+				.map((x) => x.material)
+				.filter((x) => match.type.toUpperCase().replace(' ', '-').startsWith(x.toUpperCase()))
+				.sort((a, b) => b.length - a.length)[0] ?? '';
+		weight = match.weight ? String(match.weight) : '';
+	}
+
+	/** The chosen line stays visible when a code picks one outside the first few. */
+	let visibleLines = $derived(
+		showAll ? lines : lines.filter((l, i) => i < TOP_LINES || l.name === line?.name)
+	);
 	let countN = $derived(Math.floor(parseDecimal(count) ?? 0));
 	let ready = $derived(!!color || custom);
+
+	let needsTare = $derived(form === 'spool' && isOtherSize(parseDecimal(weight) ?? undefined, usual.weight));
 
 	/** The first thing still missing, as a message, or '' when the roll can be added. */
 	let problem = $derived.by(() => {
@@ -144,6 +268,9 @@
 		if (!form) return m['rolls.error.form']();
 		if (countN < 1 || countN > 50) return m['rolls.error.count']();
 		if (!((parseDecimal(weight) ?? 0) > 0)) return m['rolls.error.weight']();
+		if (needsTare && !((parseDecimal(tare) ?? 0) > 0)) {
+			return m['rolls.error.tareSize']();
+		}
 		return '';
 	});
 
@@ -156,6 +283,7 @@
 
 	async function submit() {
 		attempted = true;
+		if (needsTare && !tare) details = true;
 		if (problem || submitting || !form) return;
 		submitting = true;
 		const num = (v: string) => parseDecimal(v) ?? undefined;
@@ -171,7 +299,8 @@
 						name: cName.trim(),
 						material: cMaterial,
 						density: materials.find((x) => x.material === cMaterial)!.density,
-						color: cHex
+						color: cHex,
+						code: cCode
 					}
 				};
 		const label = `${brand} ${lineName} ${picked?.name ?? cName.trim()}`;
@@ -195,11 +324,30 @@
 				() => added++
 			);
 			toasts.success(m['rolls.added']({ count: added, name: label }));
+			if (learning && codeText.trim()) {
+				const code = codeText.trim();
+				// The rolls are in; a link that fails to save must not look like they aren't.
+				await linkCode(code, {
+					brand,
+					line: lineName,
+					color: picked?.name ?? cName.trim(),
+					weight: num(weight),
+					form
+				}).then(
+					() => toasts.success(m['rolls.code.linked']({ code })),
+					(e) => {
+						console.error('Failed to link code', e);
+						toasts.error(m['rolls.code.linkFailed']());
+					}
+				);
+			}
+			learning = false;
 			// Stay on this type: the next roll of an order is usually another colour of it.
 			count = '1';
 			attempted = false;
 			color = null;
 			custom = false;
+			codeText = codeNote = '';
 		} catch (e) {
 			console.error('Failed to add rolls', e);
 			toasts.error(m['rolls.addFailed']({ added, count: countN }));
@@ -226,6 +374,28 @@
 	<div class="page">
 		<section class="panel" aria-labelledby="rolls-title">
 			<h1 id="rolls-title">{m['rolls.title']()}</h1>
+
+			<form
+				class="code"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void applyCode();
+				}}
+			>
+				<label
+					>{m['rolls.code.label']()}<input
+						value={codeText}
+						oninput={(e) => onCode(e.currentTarget.value)}
+						placeholder="11401"
+						autocomplete="off"
+						autocapitalize="characters"
+						spellcheck="false"
+						disabled={submitting}
+						aria-describedby="code-note"
+					/></label
+				>
+				<span id="code-note" class="note" aria-live="polite">{codeNote}</span>
+			</form>
 
 			<h2>{m['rolls.brand']()}</h2>
 			<div class="chips">
@@ -287,7 +457,9 @@
 							onclick={() => pickColor(c)}
 						>
 							<Swatch colors={c.colors} direction={c.direction} size={22} radius={11} />
-							<span>{colorLabel(line, c)}</span>
+							<span
+								>{colorLabel(line, c)}{#if c.code}&#32;<small class="mono">{c.code}</small>{/if}</span
+							>
 						</button>
 					{/each}
 				</div>
@@ -331,6 +503,18 @@
 					<button type="button" class="chip" aria-pressed={form === 'spool'} onclick={() => (form = 'spool')}
 						>{m['rolls.withSpool']()}</button
 					>
+				</div>
+
+				<h2>{m['rolls.size']()}</h2>
+				<div class="chips">
+					{#each [...new Set( [...SIZES, ...(usual.weight ? [usual.weight] : [])] )].sort((a, b) => a - b) as w (w)}
+						<button
+							type="button"
+							class="chip"
+							aria-pressed={parseDecimal(weight) === w}
+							onclick={() => pickSize(w)}>{w} g</button
+						>
+					{/each}
 				</div>
 
 				<h2>{m['rolls.count']()}</h2>
@@ -480,6 +664,22 @@
 	}
 	.color span {
 		overflow-wrap: anywhere;
+	}
+	.color small {
+		display: block;
+		font-size: 11px;
+		font-weight: 400;
+		color: var(--text-dim);
+	}
+	.code {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 4px 12px;
+		margin-top: 16px;
+	}
+	.code label {
+		width: 260px;
 	}
 	.chip:hover,
 	.color:hover {

@@ -1,6 +1,7 @@
 import type { ExternalFilament } from '$lib/api/external';
 import { externalColors, externalDirection } from '$lib/api/external';
 import type { Filament, MultiColorDirection } from '$lib/types';
+import { codeFor } from './codes';
 
 // Turns the flat SpoolmanDB listing of a brand into "product line → colours", which is how
 // a roll is bought. SpoolmanDB has no product-line field: it puts the line in the name
@@ -19,6 +20,8 @@ export interface RollColor {
 	colors: string[];
 	direction?: MultiColorDirection;
 	weight?: number;
+	/** The manufacturer's code for this colour, as printed on the box. */
+	code?: string;
 	/** The SpoolmanDB entry, unless this is a filament the user defined. */
 	ext?: ExternalFilament;
 	/** The filament in the own catalog, once it exists there. */
@@ -135,6 +138,9 @@ export function buildLines(external: ExternalFilament[], own: Filament[]): RollL
 			colors: externalColors(ext),
 			direction: externalDirection(ext),
 			weight: ext.weight,
+			code:
+				filament?.articleNumber ||
+				(same(ext.manufacturer, 'Bambu Lab') ? codeFor(name, color, externalColors(ext)) : undefined),
 			ext,
 			filament
 		});
@@ -149,6 +155,7 @@ export function buildLines(external: ExternalFilament[], own: Filament[]): RollL
 			colors: f.colors,
 			direction: f.multiColorDirection,
 			weight: f.weight || undefined,
+			code: f.articleNumber || undefined,
 			filament: f
 		});
 	}

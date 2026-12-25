@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { ExternalFilament } from '$lib/api/external';
 import type { Filament } from '$lib/types';
 import { buildLines, specsFor, splitLine } from './catalog';
-import { rollBody } from './rolls';
+import { isOtherSize, rollBody, spoolKind } from './rolls';
+import { codeFor, findCode, isCompleteCode } from './codes';
+import { buildOverview } from './overview';
+import type { Spool, Vendor } from '$lib/types';
 
 const ext = (name: string, over: Partial<ExternalFilament> = {}): ExternalFilament => ({
 	id: `x_${name}`,
@@ -82,5 +85,75 @@ describe('rollBody', () => {
 			roll_status: '"Op spoel"',
 			spool_brand: '"Sunlu"'
 		});
+	});
+});
+
+describe('codes', () => {
+	it('finds a colour by its code', () => {
+		expect(findCode(' 11401 ')).toMatchObject({ type: 'PLA Matte', name: 'Desert Tan', sku: 'A01-Y3' });
+		expect(findCode('99999')).toBeUndefined();
+	});
+	it('reads size and spool from a SKU', () => {
+		expect(findCode('A01-Y3-1.75-1000-SPLFREE')).toMatchObject({
+			code: '11401',
+			form: 'refill',
+			weight: 1000
+		});
+		expect(findCode('a01-y3-1.75-1000-spl-us')).toMatchObject({ code: '11401', form: 'spool' });
+		expect(findCode('A01-Y3')?.form).toBeUndefined();
+	});
+	it('waits for a code to be finished', () => {
+		expect(isCompleteCode('1140')).toBe(false);
+		expect(isCompleteCode('A01-Y3-1.75')).toBe(false);
+		expect(isCompleteCode('A01-Y3-1.75-1000-SPLFREE')).toBe(true);
+	});
+	it('links SpoolmanDB colours, and leaves unknown ones without a code', () => {
+		expect(codeFor('PLA Matte', 'Desert Tan', ['#E8DBB7'])).toBe('11401');
+		expect(codeFor('PLA Metallic', 'Iridium Gold', [])).toBe('13400');
+		expect(codeFor('PLA Basic', 'No Such Colour', ['#123456'])).toBeUndefined();
+	});
+});
+
+describe('buildOverview', () => {
+	const f = own({ vendorId: '9', extra: { product_line: '"PLA Matte"' }, name: 'Desert Tan' });
+	const roll = (id: number, status: string, over: Partial<Spool> = {}): Spool =>
+		({
+			id,
+			filamentId: '1',
+			remaining: 500,
+			archived: false,
+			extra: { roll_status: JSON.stringify(status) },
+			...over
+		}) as Spool;
+	const rolls = [
+		roll(1, 'Voorraad'),
+		roll(2, 'Op spoel'),
+		roll(3, 'Leeg'),
+		roll(4, 'Op spoel', { archived: true })
+	];
+	const run = (filter?: 'stock') =>
+		buildOverview(
+			rolls,
+			() => f,
+			() => ({ id: '9', name: 'Bambu Lab' }) as Vendor,
+			filter
+		);
+	it('counts the rolls still in the house per line and colour', () => {
+		const [line] = run();
+		expect(line).toMatchObject({ brand: 'Bambu Lab', line: 'PLA Matte', rolls: 2, remaining: 1000 });
+		expect(line.colors[0]).toMatchObject({ stock: 1, mounted: 1 });
+	});
+	it('can show refills only', () => expect(run('stock')[0].rolls).toBe(1));
+});
+
+describe('roll sizes', () => {
+	it('tells another size from a corrected figure', () => {
+		expect(isOtherSize(250, 1000)).toBe(true);
+		expect(isOtherSize(1000, 1100)).toBe(false);
+		expect(isOtherSize(1000, undefined)).toBe(false);
+	});
+	it('keeps mini spools apart from the usual ones', () => {
+		expect(spoolKind('Sunlu', 250)).toBe('Sunlu 250 g');
+		expect(spoolKind('Sunlu', 1000)).toBe('Sunlu');
 	});
 });

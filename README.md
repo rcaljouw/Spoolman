@@ -1,3 +1,9 @@
+> **Rollen-editie van Spoolman** (eigen versie `rollen-1.0.0`, gebaseerd op Spoolman 0.27.1).
+> Extra: rollen toevoegen met keuzelijsten, code of SKU, navulling of met spoel, lege spoelen
+> en een voorraadoverzicht per type en kleur.
+> **[Installeren op Umbrel met Portainer](deploy/INSTALLATIE.md)** ·
+> Alle credits voor Spoolman zelf gaan naar [Donkie](https://github.com/Donkie/Spoolman).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Donkie/Spoolman/assets/2332094/4e6e80ac-c7be-4ad2-9a33-dedc1b5ba30e">
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/Donkie/Spoolman/assets/2332094/3c120b3a-1422-42f6-a16b-8d5a07c33000">
