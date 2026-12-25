@@ -1,0 +1,19 @@
+# Portainer: Stacks > Add stack > Repository, compose path deploy/portainer-compose.yml
+services:
+  spoolman:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.portainer
+    image: spoolman-rollen:local
+    pull_policy: build
+    restart: unless-stopped
+    ports:
+      - "${SPOOLMAN_PUBLIC_PORT:-7913}:8000"
+    environment:
+      TZ: Europe/Amsterdam
+    volumes:
+      # A named volume: on Umbrel, bind mounts are lost when Portainer restarts.
+      - spoolman_rollen_data:/home/app/.local/share/spoolman
+
+volumes:
+  spoolman_rollen_data:

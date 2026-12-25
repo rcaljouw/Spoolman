@@ -1,0 +1,33 @@
+# Self-contained build of this fork, for a Portainer stack that builds from Git.
+# The official Dockerfile expects both web clients to be built beforehand by CI; this one
+# builds the current client itself. The legacy client (SPOOLMAN_LEGACY_CLIENT) is left out.
+# No BuildKit-only features, so it also works with Docker's classic builder.
+
+FROM node:24-bookworm-slim AS client
+WORKDIR /src/client_v2
+COPY client_v2/package.json client_v2/package-lock.json client_v2/.npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY client_v2/ ./
+RUN npm run build
+
+FROM python:3.14-slim-bookworm
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gosu \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir uv \
+    && useradd -u 1000 -U app \
+    && mkdir -p /home/app/.local/share/spoolman \
+    && chown -R app:app /home/app
+WORKDIR /home/app/spoolman
+ENV UV_COMPILE_BYTECODE=1 UV_NO_DEV=1 UV_PYTHON_DOWNLOADS=0 UV_NO_CACHE=1
+COPY pyproject.toml uv.lock README.md alembic.ini ./
+RUN uv sync --locked --no-install-project
+COPY migrations ./migrations
+COPY spoolman ./spoolman
+RUN uv sync --locked
+COPY --from=client /src/client_v2/build ./client_v2/build
+COPY entrypoint.sh ./entrypoint.sh
+RUN chmod +x entrypoint.sh && chown -R app:app /home/app/spoolman
+ENV PATH="/home/app/spoolman/.venv/bin:${PATH}"
+EXPOSE 8000
+ENTRYPOINT ["/home/app/spoolman/entrypoint.sh"]
