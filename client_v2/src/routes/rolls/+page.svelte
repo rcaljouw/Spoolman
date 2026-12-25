@@ -10,6 +10,7 @@
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { parseDecimal } from '$lib/utils/numeric';
+	import { roundGrams } from '$lib/utils/format';
 	import {
 		ROLL_BRANDS,
 		buildLines,
@@ -28,6 +29,7 @@
 		loadBrandCatalog,
 		loadOwnFilaments,
 		loadTares,
+		usedFromScale,
 		type LinkedCode,
 		type NewRolls,
 		type RollForm
@@ -68,6 +70,8 @@
 	let nozzle = $state('');
 	let bed = $state('');
 	let price = $state('');
+	/** Reading of an opened roll on the scale, spool included. */
+	let scale = $state('');
 
 	// The way out for a filament SpoolmanDB doesn't have (all of Dremel's, today).
 	let custom = $state(false);
@@ -125,7 +129,7 @@
 	});
 
 	function resetSpecs() {
-		weight = tare = nozzle = bed = price = '';
+		weight = tare = nozzle = bed = price = scale = '';
 		usual = {};
 		attempted = false;
 	}
@@ -266,7 +270,17 @@
 	let countN = $derived(Math.floor(parseDecimal(count) ?? 0));
 	let ready = $derived(!!color || custom);
 
-	let needsTare = $derived(form === 'spool' && isOtherSize(parseDecimal(weight) ?? undefined, usual.weight));
+	// One reading belongs to one roll, and a refill has no spool to weigh along.
+	let canWeigh = $derived(form === 'spool' && countN === 1);
+	let weighed = $derived(canWeigh && !!scale.trim());
+	let used = $derived(
+		weighed && parseDecimal(weight) && parseDecimal(tare)
+			? usedFromScale(parseDecimal(scale) ?? -1, parseDecimal(weight)!, parseDecimal(tare)!)
+			: undefined
+	);
+	let needsTare = $derived(
+		weighed || (form === 'spool' && isOtherSize(parseDecimal(weight) ?? undefined, usual.weight))
+	);
 
 	/** The first thing still missing, as a message, or '' when the roll can be added. */
 	let problem = $derived.by(() => {
@@ -282,6 +296,7 @@
 		if (needsTare && !((parseDecimal(tare) ?? 0) > 0)) {
 			return m['rolls.error.tareSize']();
 		}
+		if (weighed && used === undefined) return m['rolls.error.scale']();
 		return '';
 	});
 
@@ -326,6 +341,7 @@
 					form,
 					count: countN,
 					location: place,
+					used: weighed ? used : undefined,
 					specs: {
 						weight: num(weight),
 						spoolWeight: num(tare),
@@ -538,6 +554,26 @@
 				<h2>{m['rolls.count']()}</h2>
 				<NumberInput bind:value={count} min={1} max={50} width="110px" ariaLabel={m['rolls.count']()} />
 
+				{#if canWeigh}
+					<h2>{m['rolls.scale']()}</h2>
+					<div class="scale">
+						<NumberInput
+							bind:value={scale}
+							min={0}
+							step={10}
+							unit="g"
+							width="150px"
+							placeholder={m['rolls.scale.full']()}
+							ariaLabel={m['rolls.scale']()}
+						/>
+						<span class="note" aria-live="polite"
+							>{used !== undefined
+								? m['rolls.scale.left']({ left: roundGrams(parseDecimal(weight)! - used), tare })
+								: m['rolls.scale.help']()}</span
+						>
+					</div>
+				{/if}
+
 				<h2>{m['spool.fields.location']()}</h2>
 				<LocationPicker bind:value={location} disabled={submitting} />
 
@@ -718,6 +754,12 @@
 	.details:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;
+	}
+	.scale {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 12px;
 	}
 	.fields {
 		display: grid;

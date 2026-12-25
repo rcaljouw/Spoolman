@@ -3,6 +3,7 @@ import { FieldType, type EntityType, type FieldParams } from '$lib/api/fields';
 import type { ExternalFilament } from '$lib/api/external';
 import { spoolSource } from '$lib/api/spoolSource';
 import { fields } from '$lib/stores/fields.svelte';
+import { roundGrams } from '$lib/utils/format';
 import type { Filament, Spool } from '$lib/types';
 import { PRODUCT_LINE_KEY, productLineOf, same, type RollColor, type RollSpecs } from './catalog';
 
@@ -113,6 +114,8 @@ export interface NewRolls {
 	count: number;
 	specs: RollSpecs;
 	location?: string;
+	/** Filament already used from an opened roll, in grams. */
+	used?: number;
 }
 
 /**
@@ -121,6 +124,17 @@ export interface NewRolls {
  */
 export function isOtherSize(weight?: number, usual?: number): boolean {
 	return !!weight && !!usual && Math.abs(weight - usual) / usual > 0.2;
+}
+
+/**
+ * Grams used from a roll that was weighed with its spool. Undefined when the reading can't be
+ * right: lighter than the empty spool, or clearly heavier than a full roll. New rolls often
+ * hold slightly more than stated, so up to 5% over counts as full.
+ */
+export function usedFromScale(reading: number, net: number, tare: number): number | undefined {
+	const left = reading - tare;
+	if (left < 0 || left > net * 1.05) return undefined;
+	return roundGrams(Math.max(0, net - left));
 }
 
 /** Mini rolls come on a spool of their own, which is counted and weighed separately. */
@@ -177,7 +191,10 @@ async function resolveFilament(r: NewRolls): Promise<Filament> {
 }
 
 /** The spool request for one roll. A refill has no spool, so its tare is an explicit 0. */
-export function rollBody(filamentId: number, r: Pick<NewRolls, 'brand' | 'form' | 'specs' | 'location'>) {
+export function rollBody(
+	filamentId: number,
+	r: Pick<NewRolls, 'brand' | 'form' | 'specs' | 'location' | 'used'>
+) {
 	const refill = r.form === 'refill';
 	return {
 		filament_id: filamentId,
@@ -185,6 +202,7 @@ export function rollBody(filamentId: number, r: Pick<NewRolls, 'brand' | 'form' 
 		spool_weight: refill ? 0 : r.specs.spoolWeight,
 		price: r.specs.price,
 		location: r.location || undefined,
+		used_weight: refill ? undefined : r.used,
 		extra: {
 			[FORM_KEY]: JSON.stringify(FORM[r.form]),
 			[STATUS_KEY]: JSON.stringify(refill ? STATUS.stock : STATUS.mounted),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExternalFilament } from '$lib/api/external';
 import type { Filament } from '$lib/types';
 import { buildLines, specsFor, splitLine } from './catalog';
-import { isOtherSize, rollBody, spoolKind } from './rolls';
+import { isOtherSize, rollBody, spoolKind, usedFromScale } from './rolls';
 import { codeFor, findCode, isCompleteCode } from './codes';
 import { buildOverview, placesOf } from './overview';
 import type { Spool, Vendor } from '$lib/types';
@@ -179,5 +179,20 @@ describe('locations', () => {
 		const r = { brand: 'Sunlu', form: 'spool', specs: {} } as const;
 		expect(rollBody(1, { ...r, location: 'Rek A1' }).location).toBe('Rek A1');
 		expect(rollBody(1, { ...r, location: '' }).location).toBeUndefined();
+	});
+});
+
+describe('usedFromScale', () => {
+	it('subtracts the spool', () => expect(usedFromScale(730, 1000, 250)).toBe(520));
+	it('takes a slightly heavy new roll as full', () => expect(usedFromScale(1270, 1000, 250)).toBe(0));
+	it('accepts an empty one', () => expect(usedFromScale(250, 1000, 250)).toBe(1000));
+	it('refuses readings that cannot be right', () => {
+		expect(usedFromScale(200, 1000, 250)).toBeUndefined();
+		expect(usedFromScale(1500, 1000, 250)).toBeUndefined();
+	});
+	it('never counts use on a refill', () => {
+		const r = { brand: 'Sunlu', specs: { weight: 1000 }, used: 300 };
+		expect(rollBody(1, { ...r, form: 'refill' }).used_weight).toBeUndefined();
+		expect(rollBody(1, { ...r, form: 'spool' }).used_weight).toBe(300);
 	});
 });

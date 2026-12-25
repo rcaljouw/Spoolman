@@ -37,7 +37,7 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 
 ### Controleren
 
-- Onderaan de pagina staat `Spoolman v0.27.1+rollen.1.1.0`.
+- Onderaan de pagina staat `Spoolman v0.27.1+rollen.1.2.0`.
 - Onder **Rol toevoegen** zie je bij Bambu Lab types en kleuren. Is de lijst nog leeg, ververs
   dan na een minuut.
 - Typ `11401` in **Code of SKU**: PLA Matte, Desert Tan wordt gekozen.
@@ -49,7 +49,7 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 2. Klik op **Pull and redeploy** en bevestig.
 
 Je rollen blijven bewaard. Wil je op één vaste versie blijven, maak dan op GitHub een release met een
-tag (bijvoorbeeld `rollen-1.1.0`) en vul bij *Repository reference* `refs/tags/rollen-1.1.0` in.
+tag (bijvoorbeeld `rollen-1.2.0`) en vul bij *Repository reference* `refs/tags/rollen-1.2.0` in.
 
 ## Gegevens en back-up
 
@@ -70,6 +70,7 @@ tag (bijvoorbeeld `rollen-1.1.0`) en vul bij *Repository reference* `refs/tags/r
 | Kleine rol (250 g) | Kies het gewicht bij **Filament per rol** en vul één keer het gewicht van de lege spoel in. |
 | Locatie vastleggen | Kies bij **Rol toevoegen** een locatie of maak een nieuwe, bijvoorbeeld `Rek A1`. De keuze blijft staan, zodat je plank voor plank kunt invoeren. |
 | Rol zoeken op plank | **Voorraad** → kies de plank bij **Locatie**. |
+| Aangebroken rol invoeren | Kies **Met spoel**, weeg de rol met spoel en al en vul dat in bij **Aangebroken rol**. |
 | Navulling opzetten | **Voorraad** → type → kleur → rol → **Op spoel zetten**. |
 | Rol op | Open de rol → **Rol is leeg** → spoel bewaren of weggooien. |
 
