@@ -42,8 +42,8 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 1. Portainer → **Stacks → spoolman-rollen**.
 2. Klik op **Pull and redeploy** en bevestig.
 
-Je rollen blijven bewaard. Wil je op één vaste versie blijven, vul dan bij *Repository reference*
-`refs/tags/rollen-1.0.0` in.
+Je rollen blijven bewaard. Wil je op één vaste versie blijven, maak dan op GitHub een release met een
+tag (bijvoorbeeld `rollen-1.0.0`) en vul bij *Repository reference* `refs/tags/rollen-1.0.0` in.
 
 ## Gegevens en back-up
 
