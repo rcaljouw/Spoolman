@@ -26,6 +26,7 @@
 	import VendorSection from './VendorSection.svelte';
 	import ChangeFilamentModal from './ChangeFilamentModal.svelte';
 	import OverrideMark from './OverrideMark.svelte';
+	import RollActions from '../rolls/RollActions.svelte';
 	import type { Filament, Spool } from '$lib/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -389,6 +390,8 @@
 		current={filament}
 		onclose={() => (changeFilamentOpen = false)}
 	/>
+
+	<RollActions {spool} {filament} {vendor} />
 
 	<div class="gauge">
 		<div class="gauge-line">

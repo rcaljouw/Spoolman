@@ -80,3 +80,6 @@ register_setting("locations_spoolorders", SettingType.OBJECT, json.dumps({}))
 # dashboard_spoolorders maps a field key to a group key to its ordered spool ids.
 register_setting("dashboard_groups", SettingType.OBJECT, json.dumps({}))
 register_setting("dashboard_spoolorders", SettingType.OBJECT, json.dumps({}))
+
+# Empty reusable spools waiting for a refill, per brand: {"<brand>": {"count": 2, "weight": 250}}.
+register_setting("empty_spools", SettingType.OBJECT, json.dumps({}))
