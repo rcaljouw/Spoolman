@@ -11,18 +11,24 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 
 ## Installeren
 
-1. Open Portainer en kies de omgeving (meestal **local** of **primary**).
-2. Ga naar **Stacks → Add stack**.
-3. Naam: `spoolman-rollen`. Houd deze naam aan: je gegevens zijn eraan gekoppeld.
-4. Kies **Repository** en vul in:
+1. Open Portainer en ga links naar **Sources → Add new**. Kies een Git-repository en vul in:
 
    | Veld | Waarde |
    |---|---|
+   | Source name | `spoolman-rollen` |
    | Repository URL | `https://github.com/rcaljouw/Spoolman` |
+   | Authentication | **uit** (de repository is openbaar, een token is niet nodig) |
+
+2. Kies de omgeving (meestal **local** of **primary**) en ga naar **Stacks → Add stack**.
+3. Naam: `spoolman-rollen`. Houd deze naam aan: je gegevens zijn eraan gekoppeld.
+4. Kies **Git repository**, selecteer de source `spoolman-rollen` en vul in:
+
+   | Veld | Waarde |
+   |---|---|
    | Repository reference | `refs/heads/filament-invoer` |
    | Compose path | `deploy/portainer-compose.yml` |
 
-   Aanmelden (*Authentication*) kan uit blijven: de repository is openbaar.
+   Oudere Portainer-versies hebben geen *Sources*: daar vul je de repository-URL hier in.
 5. Alleen als poort 7913 bezet is: voeg onder **Environment variables** toe
    `SPOOLMAN_PUBLIC_PORT` met een vrij poortnummer.
 6. Klik op **Deploy the stack**. De eerste keer duurt langer, omdat alles gebouwd wordt.
@@ -73,7 +79,7 @@ krijgen geen status en staan in het overzicht als "zonder status".
 | Melding of verschijnsel | Oplossing |
 |---|---|
 | `port is already allocated` of `address already in use` | Kies een andere poort met `SPOOLMAN_PUBLIC_PORT`. |
-| `Dockerfile` of `context` niet gevonden | Controleer het *Compose path*, en kies **Repository**, niet *Web editor*. |
+| `Dockerfile` of `context` niet gevonden | Controleer het *Compose path*, en kies **Git repository**, niet *Web editor*. |
 | Deploy stopt met een time-out | Bekijk onder **Containers** of de app toch draait. Zo niet, klik nogmaals op Deploy: afgeronde stappen worden hergebruikt. |
 | `no space left on device` | Portainer → **Images** → ongebruikte images verwijderen. |
 | Geen types bij Bambu Lab | De Umbrel moet `donkie.github.io` kunnen bereiken. Bekijk **Containers → Logs**. |
