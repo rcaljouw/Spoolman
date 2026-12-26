@@ -129,7 +129,7 @@
 		display: none;
 	}
 
-	/* Two more tabs than upstream: let the search field give way before anything spills over,
+	/* Three more tabs than upstream: let the search field give way before anything spills over,
 	   and switch to the two-row layout sooner. */
 	.search-desktop {
 		flex: 0 1 auto;
@@ -141,7 +141,7 @@
 		max-width: 280px;
 	}
 
-	@media (max-width: 1100px) {
+	@media (max-width: 1180px) {
 		.nav-desktop,
 		.search-desktop,
 		.add-desktop {

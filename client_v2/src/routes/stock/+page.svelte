@@ -4,12 +4,12 @@
 	import { resolve } from '$app/paths';
 	import Swatch from '$components/Swatch.svelte';
 	import Button from '$components/Button.svelte';
-	import { spoolSource } from '$lib/api/spoolSource';
 	import { isAbortError } from '$lib/api/http';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { libraryHref } from '$lib/library/params';
+	import { colorNameIn } from '$lib/rolls/catalog';
 	import { buildOverview, placesOf, type StockFilter } from '$lib/rolls/overview';
-	import { spoolBrandOf, statusOf } from '$lib/rolls/rolls';
+	import { loadActiveRolls, spoolBrandOf, statusOf } from '$lib/rolls/rolls';
 	import { weightAuto } from '$lib/utils/format';
 	import type { Spool } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
@@ -32,21 +32,7 @@
 	// Fills the shared cache; live updates keep that current, so nothing is refetched after.
 	$effect(() => {
 		const ac = new AbortController();
-		(async () => {
-			const LIMIT = 500;
-			for (let offset = 0; ; offset += LIMIT) {
-				const { total } = await spoolSource.listSpools({
-					filters: {},
-					sort: [{ field: 'id', dir: 'asc' }],
-					limit: LIMIT,
-					offset,
-					allowArchived: false,
-					lowThreshold: 0,
-					signal: ac.signal
-				});
-				if (offset + LIMIT >= total) break;
-			}
-		})()
+		loadActiveRolls(ac.signal)
 			.catch((e) => {
 				if (isAbortError(e, ac.signal)) return;
 				console.error('Failed to load stock', e);
@@ -161,7 +147,7 @@
 								radius={12}
 							/>
 							<span class="name"
-								>{c.filament.name}{#if c.filament.articleNumber}<small class="mono"
+								>{colorNameIn(l.line, c.filament.name)}{#if c.filament.articleNumber}<small class="mono"
 										>{c.filament.articleNumber}</small
 									>{/if}</span
 							>

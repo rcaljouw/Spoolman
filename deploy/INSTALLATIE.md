@@ -37,7 +37,7 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 
 ### Controleren
 
-- Onderaan de pagina staat `Spoolman v0.27.1+rollen.1.2.0`.
+- Onderaan de pagina staat `Spoolman v0.27.1+rollen.1.3.0`.
 - Onder **Rol toevoegen** zie je bij Bambu Lab types en kleuren. Is de lijst nog leeg, ververs
   dan na een minuut.
 - Typ `11401` in **Code of SKU**: PLA Matte, Desert Tan wordt gekozen.
@@ -49,7 +49,7 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 2. Klik op **Pull and redeploy** en bevestig.
 
 Je rollen blijven bewaard. Wil je op één vaste versie blijven, maak dan op GitHub een release met een
-tag (bijvoorbeeld `rollen-1.2.0`) en vul bij *Repository reference* `refs/tags/rollen-1.2.0` in.
+tag (bijvoorbeeld `rollen-1.3.0`) en vul bij *Repository reference* `refs/tags/rollen-1.3.0` in.
 
 ## Gegevens en back-up
 
@@ -72,7 +72,10 @@ tag (bijvoorbeeld `rollen-1.2.0`) en vul bij *Repository reference* `refs/tags/r
 | Rol zoeken op plank | **Voorraad** → kies de plank bij **Locatie**. |
 | Aangebroken rol invoeren | Kies **Met spoel**, weeg de rol met spoel en al en vul dat in bij **Aangebroken rol**. |
 | Navulling opzetten | **Voorraad** → type → kleur → rol → **Op spoel zetten**. |
-| Rol op | Open de rol → **Rol is leeg** → spoel bewaren of weggooien. |
+| Rol in de AMS zetten | **Printer** → **Rol plaatsen** bij het juiste vak. Bij een navulling kies je meteen de spoel. |
+| Verbruik bijwerken | **Printer** → **Print afboeken** (grammen uit Bambu Studio) of **Wegen** (rol met spoel op de weegschaal). |
+| Vergissing | **Ongedaan maken** draait de laatste wijziging op het scherm **Printer** terug. |
+| Rol op | **Printer** → **Leeg**, of open de rol → **Rol is leeg**. Kies of je de spoel bewaart. Archiveren gaat vanzelf. |
 
 De knop **Add spools** rechtsboven is het oorspronkelijke formulier. Rollen die je daar invoert,
 krijgen geen status en staan in het overzicht als "zonder status".

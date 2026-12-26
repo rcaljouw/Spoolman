@@ -283,12 +283,51 @@ export async function mountRoll(
 	if (takeFromStock) await updateEmptySpools(brand, { delta: -1, weight: tare });
 }
 
+/** Put a roll back exactly as it was before use was recorded or it was declared empty. */
+export async function restoreRoll(before: Spool): Promise<void> {
+	await spoolSource.saveSpool(before.id, {
+		remaining: before.remaining,
+		firstUsed: before.firstUsed,
+		lastUsed: before.lastUsed,
+		archived: before.archived,
+		location: before.location,
+		...(before.extra[STATUS_KEY] ? { extra: { [STATUS_KEY]: before.extra[STATUS_KEY] } } : {})
+	});
+}
+
+/** Bring an archived roll back; one that was declared empty is on its spool again. */
+export async function unarchiveRoll(spool: Spool): Promise<void> {
+	await spoolSource.saveSpool(spool.id, {
+		archived: false,
+		...(statusOf(spool) === 'empty' ? { extra: { [STATUS_KEY]: JSON.stringify(STATUS.mounted) } } : {})
+	});
+}
+
+/** Load every roll in the house into the shared cache, which live updates then keep current. */
+export async function loadActiveRolls(signal?: AbortSignal): Promise<void> {
+	const LIMIT = 500;
+	for (let offset = 0; ; offset += LIMIT) {
+		const { total } = await spoolSource.listSpools({
+			filters: {},
+			sort: [{ field: 'id', dir: 'asc' }],
+			limit: LIMIT,
+			offset,
+			allowArchived: false,
+			lowThreshold: 0,
+			signal
+		});
+		if (offset + LIMIT >= total) break;
+	}
+}
+
 /** The roll is used up: archive it, and optionally keep its spool for a refill. */
 export async function finishRoll(spool: Spool, brand: string, keepSpool: boolean) {
 	await ensureRollFields();
 	await spoolSource.saveSpool(spool.id, {
 		remaining: 0,
 		archived: true,
+		// An empty roll is nowhere; leaving it would keep a printer slot or shelf occupied.
+		location: '',
 		extra: { [STATUS_KEY]: JSON.stringify(STATUS.empty) }
 	});
 	if (keepSpool) await updateEmptySpools(brand, { delta: 1, weight: spool.spoolWeight || undefined });

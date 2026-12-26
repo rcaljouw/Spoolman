@@ -99,6 +99,16 @@ export function splitLine(ext: ExternalFilament): { line: string; color: string 
 	return { line: material, color: name };
 }
 
+/** A colour's name without the part its line already says: "Matte Dark Red" in "PLA Matte". */
+export function colorNameIn(line: string, name: string): string {
+	const words = line.split(' ');
+	for (let i = 0; i < words.length; i++) {
+		const tail = words.slice(i).join(' ').toLowerCase() + ' ';
+		if (name.toLowerCase().startsWith(tail)) return name.slice(tail.length).replace(/^-\s*/, '');
+	}
+	return name;
+}
+
 /** The product line stored on a filament, or '' when it has none. */
 export function productLineOf(f: Filament): string {
 	try {

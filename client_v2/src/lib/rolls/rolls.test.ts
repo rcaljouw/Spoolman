@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalFilament } from '$lib/api/external';
 import type { Filament } from '$lib/types';
-import { buildLines, specsFor, splitLine } from './catalog';
+import { buildLines, colorNameIn, specsFor, splitLine } from './catalog';
 import { isOtherSize, rollBody, spoolKind, usedFromScale } from './rolls';
 import { codeFor, findCode, isCompleteCode } from './codes';
 import { buildOverview, placesOf } from './overview';
@@ -195,4 +195,10 @@ describe('usedFromScale', () => {
 		expect(rollBody(1, { ...r, form: 'refill' }).used_weight).toBeUndefined();
 		expect(rollBody(1, { ...r, form: 'spool' }).used_weight).toBe(300);
 	});
+});
+
+it('does not repeat the line in the colour name', () => {
+	expect(colorNameIn('PLA Matte', 'Matte Dark Red')).toBe('Dark Red');
+	expect(colorNameIn('PETG High Speed Matte', 'High Speed Matte - Black')).toBe('Black');
+	expect(colorNameIn('PLA Basic', 'Jade White')).toBe('Jade White');
 });

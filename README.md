@@ -1,4 +1,4 @@
-> **Rollen-editie van Spoolman** (eigen versie `rollen-1.2.0`, gebaseerd op Spoolman 0.27.1).
+> **Rollen-editie van Spoolman** (eigen versie `rollen-1.3.0`, gebaseerd op Spoolman 0.27.1).
 > Extra: rollen toevoegen met keuzelijsten, code of SKU, navulling of met spoel, lege spoelen
 > en een voorraadoverzicht per type en kleur.
 > **[Installeren op Umbrel met Portainer](deploy/INSTALLATIE.md)** ·

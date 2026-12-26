@@ -86,3 +86,6 @@ register_setting("empty_spools", SettingType.OBJECT, json.dumps({}))
 
 # Product codes the user linked to a roll: {"<code>": {"brand", "line", "color", "weight", "form"}}.
 register_setting("roll_codes", SettingType.OBJECT, json.dumps({}))
+
+# Where each roll in the printer came from, to suggest when it is taken out: {"<spool id>": "Rack A3"}.
+register_setting("printer_homes", SettingType.OBJECT, json.dumps({}))

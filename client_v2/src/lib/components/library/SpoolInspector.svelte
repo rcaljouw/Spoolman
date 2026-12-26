@@ -27,6 +27,8 @@
 	import ChangeFilamentModal from './ChangeFilamentModal.svelte';
 	import OverrideMark from './OverrideMark.svelte';
 	import RollActions from '../rolls/RollActions.svelte';
+	import { tareOf } from '$lib/rolls/printer';
+	import { statusOf, unarchiveRoll, usedFromScale } from '$lib/rolls/rolls';
 	import type { Filament, Spool } from '$lib/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { settings } from '$lib/stores/settings.svelte';
@@ -147,11 +149,11 @@
 		helpKey: () => string;
 	}[] = [
 		{
-			key: 'length',
-			labelKey: m['spool.form.measurementType.length'],
-			fieldLabelKey: m['inspector.consumeAmount'],
-			unit: 'mm',
-			helpKey: m['inspector.adjustHelp']
+			key: 'measured_weight',
+			labelKey: m['spool.fields.measuredWeight'],
+			fieldLabelKey: m['inspector.newGross'],
+			unit: 'g',
+			helpKey: m['inspector.measuredHelp']
 		},
 		{
 			key: 'weight',
@@ -161,21 +163,23 @@
 			helpKey: m['inspector.adjustHelp']
 		},
 		{
-			key: 'measured_weight',
-			labelKey: m['spool.fields.measuredWeight'],
-			fieldLabelKey: m['inspector.newGross'],
-			unit: 'g',
-			helpKey: m['inspector.measuredHelp']
+			key: 'length',
+			labelKey: m['spool.form.measurementType.length'],
+			fieldLabelKey: m['inspector.consumeAmount'],
+			unit: 'mm',
+			helpKey: m['inspector.adjustHelp']
 		}
 	];
 
 	function loadAdjustMode(): AdjustMode {
-		if (typeof localStorage === 'undefined') return 'length';
+		if (typeof localStorage === 'undefined') return 'measured_weight';
 		const v = localStorage.getItem(ADJUST_MODE_KEY);
-		return v === 'weight' || v === 'measured_weight' ? v : 'length';
+		return v === 'weight' || v === 'length' ? v : 'measured_weight';
 	}
 
 	let adjustOpen = $state(false);
+	/** Length is for the rare case; it stays out of the way until asked for. */
+	let moreModes = $state(false);
 	let adjustMode = $state<AdjustMode>(loadAdjustMode());
 	let adjustVal = $state('');
 	let adjustError = $state('');
@@ -207,6 +211,17 @@
 			return;
 		}
 
+		// A typo such as 7300 for 730 would otherwise be stored as a 7 kg roll.
+		const tare = tareOf(spool, filament, vendor);
+		const implausible =
+			adjustMode === 'weight'
+				? Math.abs(v) > spool.initial
+				: adjustMode === 'measured_weight' && !!tare && usedFromScale(v, spool.initial, tare) === undefined;
+		if (implausible) {
+			adjustError = m['rolls.error.scale']();
+			return;
+		}
+
 		adjustError = '';
 		adjustBusy = true;
 		try {
@@ -215,7 +230,7 @@
 			} else if (adjustMode === 'weight') {
 				await spoolSource.useSpoolWeight(spool.id, v);
 			} else {
-				await spoolSource.measureSpool(spool.id, v);
+				await spoolSource.measureSpool(spool.id, tare ? Math.min(v, spool.initial + tare) : v);
 			}
 			adjustOpen = false;
 		} catch (e) {
@@ -228,6 +243,10 @@
 	// default, so unarchiving from here is the only way back once one is hidden.
 	function toggleArchived() {
 		const next = !spool.archived;
+		if (!next) {
+			unarchiveRoll(spool).catch((e) => console.error('Unarchive failed', e));
+			return;
+		}
 		inventory.patchSpool(spool.id, { archived: next });
 		spoolSource.setSpoolArchived(spool.id, next).catch((e) => {
 			inventory.patchSpool(spool.id, { archived: !next });
@@ -353,15 +372,18 @@
 				title={m['printing.qrcode.button']()}
 				><Printer size={15} /> <span class="btn-label">{m['printing.qrcode.button']()}</span></Button
 			>
-			<Button
-				variant="outline"
-				onclick={toggleArchived}
-				title={spool.archived ? m['buttons.unArchive']() : m['buttons.archive']()}
-			>
-				{#if spool.archived}<ArchiveRestore size={15} />
-					<span class="btn-label">{m['buttons.unArchive']()}</span>
-				{:else}<Archive size={15} /> <span class="btn-label">{m['buttons.archive']()}</span>{/if}
-			</Button>
+			<!-- A roll on a spool is finished with "Roll is empty", which archives it and counts the spool. -->
+			{#if spool.archived || statusOf(spool) !== 'mounted'}
+				<Button
+					variant="outline"
+					onclick={toggleArchived}
+					title={spool.archived ? m['buttons.unArchive']() : m['buttons.archive']()}
+				>
+					{#if spool.archived}<ArchiveRestore size={15} />
+						<span class="btn-label">{m['buttons.unArchive']()}</span>
+					{:else}<Archive size={15} /> <span class="btn-label">{m['buttons.archive']()}</span>{/if}
+				</Button>
+			{/if}
 			<!-- Set apart from the things you do to a spool you are keeping. -->
 			<span class="sep" aria-hidden="true"></span>
 			<Button
@@ -409,7 +431,7 @@
 		{#if adjustOpen}
 			<div class="adjust">
 				<div class="adjust-modes">
-					{#each ADJUST_MODES as m (m.key)}
+					{#each ADJUST_MODES.filter((x) => x.key !== 'length' || moreModes || adjustMode === 'length') as m (m.key)}
 						<button
 							type="button"
 							class="mode-btn"
@@ -419,6 +441,11 @@
 							{m.labelKey()}
 						</button>
 					{/each}
+					{#if !moreModes && adjustMode !== 'length'}
+						<button type="button" class="mode-btn" onclick={() => (moreModes = true)}
+							>{m['printer.more']()}</button
+						>
+					{/if}
 				</div>
 				<div class="adjust-row">
 					<span class="adj-label">{adjustInfo.fieldLabelKey()}</span>

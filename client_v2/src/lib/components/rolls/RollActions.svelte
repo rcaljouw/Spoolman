@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Button from '../Button.svelte';
 	import NumberInput from '../NumberInput.svelte';
 	import LocationPicker from './LocationPicker.svelte';
@@ -12,12 +13,23 @@
 		statusOf,
 		type EmptySpools
 	} from '$lib/rolls/rolls';
+	import { NEARLY_EMPTY } from '$lib/rolls/printer';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { parseDecimal } from '$lib/utils/numeric';
 	import * as m from '$lib/paraglide/messages';
 
 	// The two steps in a roll's life: a refill goes on a spool, and later the roll is empty.
-	let { spool, filament, vendor }: { spool: Spool; filament: Filament; vendor?: Vendor } = $props();
+	interface Props {
+		spool: Spool;
+		filament: Filament;
+		vendor?: Vendor;
+		/** Put the refill on a spool for this slot: the form opens at once and asks no location. */
+		slot?: string;
+		/** Runs before the refill moves into `slot`. */
+		beforemount?: () => Promise<void>;
+		onclose?: () => void;
+	}
+	let { spool, filament, vendor, slot, beforemount, onclose }: Props = $props();
 
 	let status = $derived(statusOf(spool));
 	let open = $state(false);
@@ -36,6 +48,7 @@
 		void spool.id;
 		open = false;
 		attempted = false;
+		if (slot) void untrack(start);
 	});
 
 	function pick(b: string) {
@@ -49,7 +62,7 @@
 
 	async function start() {
 		open = true;
-		location = spool.location ?? '';
+		location = slot ?? spool.location ?? '';
 		if (status !== 'stock') return;
 		try {
 			empties = await loadEmptySpools();
@@ -62,12 +75,16 @@
 		pick(first ?? (brands.includes(own) ? own : brands[0]));
 	}
 
+	function close() {
+		open = false;
+		onclose?.();
+	}
 	async function run(action: () => Promise<void>, done: string) {
 		busy = true;
 		try {
 			await action();
 			toasts.success(done);
-			open = false;
+			close();
 		} catch (e) {
 			console.error('Roll action failed', e);
 			toasts.error(m['rolls.actionFailed']());
@@ -79,7 +96,10 @@
 		attempted = true;
 		if (!tareN || tareN <= 0) return;
 		const weight = tareN;
-		void run(() => mountRoll(spool, brand, weight, available > 0, location.trim()), m['rolls.mounted']());
+		void run(async () => {
+			await beforemount?.();
+			await mountRoll(spool, brand, weight, available > 0, location.trim());
+		}, m['rolls.mounted']());
 	}
 	function finish(keep: boolean) {
 		const b = spoolBrandOf(spool) || vendor?.name || ROLL_BRANDS[0];
@@ -101,6 +121,9 @@
 				>
 			{/if}
 		</div>
+		{#if !open && status === 'mounted' && spool.remaining <= NEARLY_EMPTY}
+			<p>{m['printer.nearlyEmpty']()}</p>
+		{/if}
 		{#if open && status === 'stock'}
 			<div class="form">
 				<label
@@ -123,13 +146,14 @@
 						disabled={busy}
 					/></label
 				>
-				<div class="location">
-					<span>{m['spool.fields.location']()}</span>
-					<LocationPicker bind:value={location} disabled={busy} />
-				</div>
+				{#if !slot}
+					<div class="location">
+						<span>{m['spool.fields.location']()}</span>
+						<LocationPicker bind:value={location} disabled={busy} />
+					</div>
+				{/if}
 				<Button onclick={mount} disabled={busy}>{m['rolls.mount']()}</Button>
-				<Button variant="ghost" onclick={() => (open = false)} disabled={busy}>{m['buttons.cancel']()}</Button
-				>
+				<Button variant="ghost" onclick={close} disabled={busy}>{m['buttons.cancel']()}</Button>
 			</div>
 			<p aria-live="polite">
 				{#if attempted && !(tareN && tareN > 0)}{m['rolls.error.tare']()}
@@ -143,8 +167,7 @@
 				<Button variant="outline" onclick={() => finish(false)} disabled={busy}
 					>{m['rolls.discardSpool']()}</Button
 				>
-				<Button variant="ghost" onclick={() => (open = false)} disabled={busy}>{m['buttons.cancel']()}</Button
-				>
+				<Button variant="ghost" onclick={close} disabled={busy}>{m['buttons.cancel']()}</Button>
 			</div>
 		{/if}
 	</div>
