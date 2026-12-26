@@ -2,19 +2,13 @@ import { getSettings, parseSetting, setSetting } from '$lib/api/settings';
 import { spoolSource } from '$lib/api/spoolSource';
 import { inventory } from '$lib/stores/inventory.svelte';
 import type { Filament, Spool, Vendor } from '$lib/types';
-import { finishRoll, restoreRoll, updateEmptySpools, usedFromScale } from './rolls';
+import { ensureRollFields, finishRoll, restoreRoll, updateEmptySpools, usedFromScale } from './rolls';
+import { SLOT_KEY, isLoose, slotOf, slotPatch, type Slot } from './slots';
 
-// The rolls in the printer, and recording what they lose. A slot is an ordinary location, so
-// the stock overview, the dashboard and any other client see it without knowing about slots.
+// The rolls in the printer, and recording what they lose.
 
-export const SLOTS = ['AMS 1', 'AMS 2', 'AMS 3', 'AMS 4'];
 /** At or below this many grams the user is asked whether the roll is finished. */
 export const NEARLY_EMPTY = 15;
-
-/** In the printer according to its location, but not in a particular slot. */
-export function isLoose(location: string): boolean {
-	return /^(ams|printer)$/i.test(location.trim());
-}
 
 /** What the empty spool weighs, resolved in the server's order. Undefined when unknown. */
 export function tareOf(spool: Spool, filament: Filament, vendor?: Vendor): number | undefined {
@@ -89,14 +83,15 @@ export async function loadHomes(): Promise<Homes> {
 /** Remember where a roll comes from before it goes into a slot. */
 export async function rememberHome(spool: Spool): Promise<void> {
 	// Moving between slots keeps the shelf it originally came from.
-	if (SLOTS.includes(spool.location)) return;
-	const home = isLoose(spool.location) ? '' : spool.location;
+	if (slotOf(spool)) return;
+	const home = isLoose(spool) ? '' : spool.location;
 	await setSetting('printer_homes', { ...(await loadHomes()), [spool.id]: home });
 }
 
 /** Take a roll out of its slot. */
 export async function takeOut(spool: Spool, to: string): Promise<void> {
-	await spoolSource.saveSpool(spool.id, { location: to });
+	await ensureRollFields();
+	await spoolSource.saveSpool(spool.id, { location: to, extra: { [SLOT_KEY]: null } });
 	const homes = await loadHomes();
 	if (!(spool.id in homes)) return;
 	delete homes[spool.id];
@@ -104,7 +99,8 @@ export async function takeOut(spool: Spool, to: string): Promise<void> {
 }
 
 /** Put a roll in a slot. */
-export async function putIn(spool: Spool, slot: string): Promise<void> {
+export async function putIn(spool: Spool, slot: Slot): Promise<void> {
+	await ensureRollFields();
 	await rememberHome(spool);
-	await spoolSource.saveSpool(spool.id, { location: slot });
+	await spoolSource.saveSpool(spool.id, slotPatch(slot));
 }

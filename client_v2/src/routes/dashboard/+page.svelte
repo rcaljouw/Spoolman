@@ -20,6 +20,8 @@
 	import { dashboardFields, DEFAULT_FIELD_KEY, type DashboardField } from '$lib/dashboard/fields';
 	import { loadLayout, saveGroups, saveSpoolOrders, type DashboardLayout } from '$lib/dashboard/layout';
 	import { fieldKeyFromUrl, gotoField, rememberFieldKey, rememberedFieldKey } from '$lib/dashboard/params';
+	import { migrateSlots } from '$lib/rolls/migrate';
+	import { placeOf, slotOf } from '$lib/rolls/slots';
 	import { page } from '$app/state';
 	import { dndzone, type DndEvent } from 'svelte-dnd-action';
 	import { flushSync } from 'svelte';
@@ -319,6 +321,13 @@
 		const abort = new AbortController();
 		(async () => {
 			try {
+				// Merges the four separate AMS locations of an earlier version. The counts are read
+				// again before any card is shown, or the old cards would be saved right back.
+				try {
+					if (await migrateSlots()) await loadGroups(field.key);
+				} catch (e) {
+					console.error('Failed to merge the AMS locations', e);
+				}
 				layout = await loadLayout(abort.signal);
 			} catch (e) {
 				if (isAbortError(e, abort.signal)) return;
@@ -416,6 +425,9 @@
 	// its incoming (id-sorted) position at the end. Array.sort is stable, so ties preserve
 	// that order.
 	function orderSpools(key: string, list: Spool[]): Spool[] {
+		// The AMS card follows the machine: slot 1 to 4, whatever order the rolls were added in.
+		if (field.key === 'location' && list.some(slotOf))
+			return [...list].sort((a, b) => (slotOf(a) ?? 99) - (slotOf(b) ?? 99));
 		const order = spoolOrders[key];
 		if (!order?.length) return list;
 		const rank = new Map(order.map((id, i) => [id, i]));
@@ -776,7 +788,7 @@
 										{v.name === '?' ? f.name : `${v.name} - ${f.name}`}
 									</div>
 									<div class="chip-subtitle" use:truncTitle>
-										{f.material} -
+										{slotOf(s) ? `${placeOf(s)} - ` : ''}{f.material} -
 										<span class:low={settings.isLow(s.remaining, s.unused)}>{weightAuto(s.remaining)}</span>
 										/ {weightAuto(s.initial)}{s.lastUsedLabel
 											? ` - ${m['dashboard.lastUsed']({ time: s.lastUsedLabel })}`

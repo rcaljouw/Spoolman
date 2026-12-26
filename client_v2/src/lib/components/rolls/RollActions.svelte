@@ -13,6 +13,7 @@
 		statusOf,
 		type EmptySpools
 	} from '$lib/rolls/rolls';
+	import type { Slot } from '$lib/rolls/slots';
 	import { NEARLY_EMPTY } from '$lib/rolls/printer';
 	import { toasts } from '$lib/stores/toasts.svelte';
 	import { parseDecimal } from '$lib/utils/numeric';
@@ -24,7 +25,7 @@
 		filament: Filament;
 		vendor?: Vendor;
 		/** Put the refill on a spool for this slot: the form opens at once and asks no location. */
-		slot?: string;
+		slot?: Slot;
 		/** Runs before the refill moves into `slot`. */
 		beforemount?: () => Promise<void>;
 		onclose?: () => void;
@@ -62,7 +63,7 @@
 
 	async function start() {
 		open = true;
-		location = slot ?? spool.location ?? '';
+		location = spool.location ?? '';
 		if (status !== 'stock') return;
 		try {
 			empties = await loadEmptySpools();
@@ -98,7 +99,7 @@
 		const weight = tareN;
 		void run(async () => {
 			await beforemount?.();
-			await mountRoll(spool, brand, weight, available > 0, location.trim());
+			await mountRoll(spool, brand, weight, available > 0, slot ?? location.trim());
 		}, m['rolls.mounted']());
 	}
 	function finish(keep: boolean) {

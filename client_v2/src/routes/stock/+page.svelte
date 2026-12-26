@@ -10,6 +10,7 @@
 	import { colorNameIn } from '$lib/rolls/catalog';
 	import { buildOverview, placesOf, type StockFilter } from '$lib/rolls/overview';
 	import { loadActiveRolls, spoolBrandOf, statusOf } from '$lib/rolls/rolls';
+	import { placeOf } from '$lib/rolls/slots';
 	import { weightAuto } from '$lib/utils/format';
 	import type { Spool } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
@@ -151,7 +152,7 @@
 										>{c.filament.articleNumber}</small
 									>{/if}</span
 							>
-							<span class="places">{placesOf(c.rolls).filter(Boolean).join(', ')}</span>
+							<span class="places">{placesOf(c.rolls, placeOf).filter(Boolean).join(', ')}</span>
 							<span class="badges">
 								{#if c.stock}<span class="badge stock">{m['stock.nRefill']({ count: c.stock })}</span>{/if}
 								{#if c.mounted}<span class="badge">{m['stock.nMounted']({ count: c.mounted })}</span>{/if}
@@ -164,7 +165,7 @@
 								<li>
 									<a href={libraryHref('spool', String(s.id))}
 										><span class="mono">#{s.id}</span><span class="grow">{rollLabel(s)}</span><span
-											>{s.location}</span
+											>{placeOf(s)}</span
 										><span class="mono">{weightAuto(s.remaining)}</span></a
 									>
 								</li>

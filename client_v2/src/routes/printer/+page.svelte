@@ -11,8 +11,6 @@
 	import { loadActiveRolls, spoolBrandOf, statusOf } from '$lib/rolls/rolls';
 	import {
 		NEARLY_EMPTY,
-		SLOTS,
-		isLoose,
 		loadHomes,
 		putIn,
 		recordEmpty,
@@ -25,6 +23,8 @@
 		type Change,
 		type UseMode
 	} from '$lib/rolls/printer';
+	import { SLOTS, isLoose, placeOf, slotLabel, slotOf, type Slot } from '$lib/rolls/slots';
+	import { migrateSlots } from '$lib/rolls/migrate';
 	import { pct, weightAuto } from '$lib/utils/format';
 	import { parseDecimal } from '$lib/utils/numeric';
 	import type { Spool } from '$lib/types';
@@ -44,7 +44,7 @@
 	let notEmpty = $state<Record<number, number>>({});
 
 	/** The slot being filled, and the refill chosen for it that still needs a spool. */
-	let choosing = $state<string | null>(null);
+	let choosing = $state<Slot | null>(null);
 	let refill = $state<Spool | null>(null);
 	let clearing = $state(false);
 	let clearTo = $state('');
@@ -54,38 +54,41 @@
 
 	$effect(() => {
 		const ac = new AbortController();
-		loadActiveRolls(ac.signal).catch((e) => {
-			if (isAbortError(e, ac.signal)) return;
-			console.error('Failed to load rolls', e);
-			failed = true;
-		});
+		migrateSlots()
+			.catch((e) => console.error('Failed to merge the AMS locations', e))
+			.then(() => loadActiveRolls(ac.signal))
+			.catch((e) => {
+				if (isAbortError(e, ac.signal)) return;
+				console.error('Failed to load rolls', e);
+				failed = true;
+			});
 		return () => ac.abort();
 	});
 
 	let rolls = $derived(inventory.spools.filter((s) => !s.archived && inventory.filamentById(s.filamentId)));
-	let loaded = $derived(rolls.filter((s) => SLOTS.includes(s.location)));
-	let loose = $derived(rolls.filter((s) => isLoose(s.location)));
+	let loaded = $derived(rolls.filter((s) => slotOf(s)));
+	let loose = $derived(rolls.filter(isLoose));
 	/** A slot normally holds one roll, but locations are free text elsewhere, so show them all. */
 	let rows = $derived(
-		SLOTS.flatMap((slot): { slot: string; spool?: Spool; key: string }[] => {
-			const inSlot = loaded.filter((s) => s.location === slot);
+		SLOTS.flatMap((slot): { slot: Slot; spool?: Spool; key: string }[] => {
+			const inSlot = loaded.filter((s) => slotOf(s) === slot);
 			return inSlot.length
 				? inSlot.map((spool) => ({ slot, spool, key: `${slot}-${spool.id}` }))
-				: [{ slot, spool: undefined, key: slot }];
+				: [{ slot, spool: undefined, key: String(slot) }];
 		})
 	);
 	let candidates = $derived(
 		rolls
-			.filter((s) => s.location !== choosing)
+			.filter((s) => slotOf(s) !== choosing)
 			.filter((s) =>
 				search
 					.toLowerCase()
 					.split(/\s+/)
-					.every((w) => `${nameOf(s)} ${s.location}`.toLowerCase().includes(w))
+					.every((w) => `${nameOf(s)} ${placeOf(s)}`.toLowerCase().includes(w))
 			)
 			.sort(
 				(a, b) =>
-					Number(isLoose(b.location)) - Number(isLoose(a.location)) ||
+					Number(isLoose(b)) - Number(isLoose(a)) ||
 					Number(statusOf(a) === 'stock') - Number(statusOf(b) === 'stock') ||
 					nameOf(a).localeCompare(nameOf(b))
 			)
@@ -192,14 +195,14 @@
 	}
 
 	// --- slots ---
-	function choose(slot: string) {
+	function choose(slot: Slot) {
 		stopEntering();
 		choosing = choosing === slot ? null : slot;
 		refill = null;
 		clearing = false;
 		search = '';
 	}
-	let occupants = $derived(choosing ? loaded.filter((s) => s.location === choosing) : []);
+	let occupants = $derived(choosing ? loaded.filter((s) => slotOf(s) === choosing) : []);
 
 	async function vacate() {
 		const homes = await loadHomes();
@@ -292,7 +295,7 @@
 		>
 			{#each rows as { slot, spool: s, key } (key)}
 				<div class="row" class:warn={s && asksEmpty(s)}>
-					<span class="slot">{slot}</span>
+					<span class="slot">{slotLabel(slot)}</span>
 					{#if s}
 						{@const f = filamentOf(s)}
 						<Swatch colors={f.colors} direction={f.multiColorDirection} size={26} radius={13} />
@@ -342,7 +345,7 @@
 								<Button
 									variant="ghost"
 									onclick={() => choose(slot)}
-									ariaLabel={`${m['printer.swap']()}: ${slot}`}>{m['printer.swap']()}</Button
+									ariaLabel={`${m['printer.swap']()}: ${slotLabel(slot)}`}>{m['printer.swap']()}</Button
 								>
 							{/if}
 						</div>
@@ -363,7 +366,7 @@
 								<Button
 									variant="outline"
 									onclick={() => choose(slot)}
-									ariaLabel={`${m['printer.load']()}: ${slot}`}>{m['printer.load']()}</Button
+									ariaLabel={`${m['printer.load']()}: ${slotLabel(slot)}`}>{m['printer.load']()}</Button
 								>
 							{/if}
 						</div>
@@ -385,7 +388,7 @@
 			<section class="panel choose" aria-labelledby="choose-title">
 				<div class="choose-head">
 					<h2 id="choose-title">
-						{clearing ? m['printer.clearTo']() : m['printer.choose']({ slot: choosing })}
+						{clearing ? m['printer.clearTo']() : m['printer.choose']({ slot: slotLabel(choosing) })}
 					</h2>
 					{#if occupants.length && !clearing && !refill}
 						<Button variant="outline" onclick={startClearing}>{m['printer.clear']()}</Button>
@@ -429,7 +432,7 @@
 									<Swatch colors={f.colors} direction={f.multiColorDirection} size={22} radius={11} />
 									<span class="what">{nameOf(s)}</span>
 									<span class="dim"
-										>{[statusOf(s) === 'stock' ? m['rolls.refill']() : '', s.location]
+										>{[statusOf(s) === 'stock' ? m['rolls.refill']() : '', placeOf(s)]
 											.filter(Boolean)
 											.join(', ')}</span
 									>

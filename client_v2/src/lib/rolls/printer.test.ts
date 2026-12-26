@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Filament, Spool, Vendor } from '$lib/types';
-import { canUndo, isLoose, remainingAfter, tareOf } from './printer';
+import { canUndo, remainingAfter, tareOf } from './printer';
+import { mergeSlotCards } from './migrate';
+import { isLoose, placeOf, slotOf, slotPatch, withoutSlot } from './slots';
 
 const spool = (over: Partial<Spool> = {}) => ({ id: 1, initial: 1000, remaining: 600, ...over }) as Spool;
 
@@ -34,6 +36,43 @@ it('only undoes when nothing changed the roll since', () => {
 	expect(canUndo(change, undefined)).toBe(false);
 });
 
-it('recognizes a printer location without a slot', () => {
-	expect(['AMS', 'printer', 'AMS 1', 'Rek A1'].map(isLoose)).toEqual([true, true, false, false]);
+describe('slots', () => {
+	const at = (location: string, slot?: string) =>
+		spool({ location, extra: slot ? { ams_slot: JSON.stringify(slot) } : {} } as Partial<Spool>);
+	it('names the slot only while the roll is in the AMS', () => {
+		expect([at('AMS', '3'), at('Rek A', '3'), at('AMS'), at('AMS', '9')].map(slotOf)).toEqual([
+			3,
+			undefined,
+			undefined,
+			undefined
+		]);
+		expect(placeOf(at('AMS', '3'))).toBe('AMS 3');
+		expect(placeOf(at('Rek A', '3'))).toBe('Rek A');
+	});
+	it('still reads the separate locations of version 1.3', () => expect(slotOf(at('AMS 2'))).toBe(2));
+	it('recognizes a printer location without a slot', () => {
+		expect([at('AMS'), at('printer'), at('AMS', '1'), at('Rek A1')].map(isLoose)).toEqual([
+			true,
+			true,
+			false,
+			false
+		]);
+	});
+	it('writes one location plus the slot', () => {
+		expect(slotPatch(4)).toEqual({ location: 'AMS', extra: { ams_slot: '"4"' } });
+		expect(withoutSlot({ ams_slot: '"4"', x: '1' })).toEqual({ x: '1' });
+	});
+});
+
+describe('mergeSlotCards', () => {
+	it('puts one AMS card where the first slot was', () => {
+		expect(mergeSlotCards(['Rack A', 'AMS 1', 'Rack B', 'AMS 2', 'AMS 3', 'AMS 4'])).toEqual([
+			'Rack A',
+			'AMS',
+			'Rack B'
+		]);
+	});
+	it('keeps an existing AMS card, and other names alone', () => {
+		expect(mergeSlotCards(['AMS 1', 'AMS', 'AMS 10'])).toEqual(['AMS', 'AMS 10']);
+	});
 });

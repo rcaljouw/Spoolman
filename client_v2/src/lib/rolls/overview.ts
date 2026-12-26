@@ -62,9 +62,10 @@ export function buildOverview(
 	return out;
 }
 
-/** The places in use, in shelf order ("Rek A2" before "Rek A10"). */
-export function placesOf(rolls: Spool[]): string[] {
-	return [...new Set(rolls.map((r) => r.location ?? ''))].sort((a, b) =>
-		a.localeCompare(b, undefined, { numeric: true })
-	);
+/**
+ * The places in use, in shelf order ("Rek A2" before "Rek A10"). By default whole places, to
+ * filter on; pass `placeOf` to name the AMS slot as well.
+ */
+export function placesOf(rolls: Spool[], name: (r: Spool) => string = (r) => r.location ?? ''): string[] {
+	return [...new Set(rolls.map(name))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }

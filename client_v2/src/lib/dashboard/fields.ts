@@ -3,6 +3,7 @@ import type { GroupField } from '$lib/api/types';
 import { FieldType, type FieldDef } from '$lib/api/fields';
 import { spoolSource } from '$lib/api/spoolSource';
 import { inventory } from '$lib/stores/inventory.svelte';
+import { SLOT_KEY, withoutSlot } from '$lib/rolls/slots';
 import * as m from '$lib/paraglide/messages';
 
 // The dashboard groups spools into cards by ONE field, and dragging a spool between
@@ -49,10 +50,12 @@ const LOCATION: DashboardField = {
 		return m['spool.fields.location']();
 	},
 	valueOf: (s) => s.location,
-	withValue: (s, value) => ({ ...s, location: value }),
+	withValue: (s, value) => ({ ...s, location: value, extra: withoutSlot(s.extra) }),
 	async assign(spool, value) {
-		inventory.patchSpool(spool.id, { location: value });
-		await spoolSource.saveSpool(spool.id, { location: value });
+		inventory.patchSpool(spool.id, { location: value, extra: withoutSlot(spool.extra) });
+		// A roll dragged to another card has left its AMS slot.
+		const leaves = SLOT_KEY in spool.extra ? { extra: { [SLOT_KEY]: null } } : {};
+		await spoolSource.saveSpool(spool.id, { location: value, ...leaves });
 	},
 	rename: async (from, to) => {
 		await spoolSource.renameFieldValue('location', from, to);

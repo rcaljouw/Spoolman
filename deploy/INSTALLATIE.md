@@ -37,7 +37,7 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 
 ### Controleren
 
-- Onderaan de pagina staat `Spoolman v0.27.1+rollen.1.3.0`.
+- Onderaan de pagina staat `Spoolman v0.27.1+rollen.1.4.0`.
 - Onder **Rol toevoegen** zie je bij Bambu Lab types en kleuren. Is de lijst nog leeg, ververs
   dan na een minuut.
 - Typ `11401` in **Code of SKU**: PLA Matte, Desert Tan wordt gekozen.
@@ -49,7 +49,7 @@ bestaande Spoolman, met een eigen lege database op een eigen poort.
 2. Klik op **Pull and redeploy** en bevestig.
 
 Je rollen blijven bewaard. Wil je op één vaste versie blijven, maak dan op GitHub een release met een
-tag (bijvoorbeeld `rollen-1.3.0`) en vul bij *Repository reference* `refs/tags/rollen-1.3.0` in.
+tag (bijvoorbeeld `rollen-1.4.0`) en vul bij *Repository reference* `refs/tags/rollen-1.4.0` in.
 
 ## Gegevens en back-up
 

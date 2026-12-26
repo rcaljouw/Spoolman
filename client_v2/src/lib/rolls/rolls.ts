@@ -4,7 +4,8 @@ import type { ExternalFilament } from '$lib/api/external';
 import { spoolSource } from '$lib/api/spoolSource';
 import { fields } from '$lib/stores/fields.svelte';
 import { roundGrams } from '$lib/utils/format';
-import type { Filament, Spool } from '$lib/types';
+import type { Filament, Spool, SpoolPatch } from '$lib/types';
+import { SLOTS, SLOT_KEY, slotPatch, type Slot } from './slots';
 import { PRODUCT_LINE_KEY, productLineOf, same, type RollColor, type RollSpecs } from './catalog';
 
 // How a roll was bought, where it is in its life, and which spool it sits on. Stored in
@@ -41,6 +42,17 @@ const FIELDS: [EntityType, string, FieldParams][] = [
 			order: 2,
 			field_type: FieldType.choice,
 			choices: Object.values(FORM),
+			multi_choice: false
+		}
+	],
+	[
+		'spool',
+		SLOT_KEY,
+		{
+			name: 'AMS-vak',
+			order: 4,
+			field_type: FieldType.choice,
+			choices: SLOTS.map(String),
 			multi_choice: false
 		}
 	],
@@ -272,13 +284,20 @@ export async function mountRoll(
 	brand: string,
 	tare: number,
 	takeFromStock: boolean,
-	location: string
+	/** Where it goes: a place, or a slot in the AMS. */
+	to: string | Slot
 ) {
 	await ensureRollFields();
+	const move: SpoolPatch =
+		typeof to === 'number' ? slotPatch(to) : to !== (spool.location ?? '') ? { location: to } : {};
 	await spoolSource.saveSpool(spool.id, {
+		...move,
 		spoolWeight: tare,
-		...(location !== (spool.location ?? '') ? { location } : {}),
-		extra: { [STATUS_KEY]: JSON.stringify(STATUS.mounted), [SPOOL_BRAND_KEY]: JSON.stringify(brand) }
+		extra: {
+			...move.extra,
+			[STATUS_KEY]: JSON.stringify(STATUS.mounted),
+			[SPOOL_BRAND_KEY]: JSON.stringify(brand)
+		}
 	});
 	if (takeFromStock) await updateEmptySpools(brand, { delta: -1, weight: tare });
 }
@@ -291,7 +310,10 @@ export async function restoreRoll(before: Spool): Promise<void> {
 		lastUsed: before.lastUsed,
 		archived: before.archived,
 		location: before.location,
-		...(before.extra[STATUS_KEY] ? { extra: { [STATUS_KEY]: before.extra[STATUS_KEY] } } : {})
+		extra: {
+			...(before.extra[STATUS_KEY] ? { [STATUS_KEY]: before.extra[STATUS_KEY] } : {}),
+			...(before.extra[SLOT_KEY] ? { [SLOT_KEY]: before.extra[SLOT_KEY] } : {})
+		}
 	});
 }
 
@@ -328,7 +350,7 @@ export async function finishRoll(spool: Spool, brand: string, keepSpool: boolean
 		archived: true,
 		// An empty roll is nowhere; leaving it would keep a printer slot or shelf occupied.
 		location: '',
-		extra: { [STATUS_KEY]: JSON.stringify(STATUS.empty) }
+		extra: { [STATUS_KEY]: JSON.stringify(STATUS.empty), [SLOT_KEY]: null }
 	});
 	if (keepSpool) await updateEmptySpools(brand, { delta: 1, weight: spool.spoolWeight || undefined });
 }
